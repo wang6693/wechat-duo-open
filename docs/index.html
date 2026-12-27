@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ItFaXzzHyY+b0kAywH2E5S57TRlTLSp/6Ga2vzbINbk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-y6kKslr320bEIfFcMlUBx0EHxzhReCKls7DT6IzkNY8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>微信双助手 · 网页部署</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;background:#f7f8f4;color:#152f2b}header,main,footer{max-width:1080px;margin:auto;padding:0 32px}header,.brand,.bar,.actions,footer{display:flex;align-items:center;gap:12px}header,footer,.bar{justify-content:space-between}header{height:90px}.brand{font-size:18px;font-weight:720}.brand svg{width:38px}#stage{font-size:13px;color:#326657;border:1px solid #bad1c6;padding:3px 13px;border-radius:20px}main{display:grid;grid-template-columns: .94fr 1.06fr;gap:32px;align-items:start;padding-top:5vh;padding-bottom:6vh}.intro{padding:24px 8px 0 0}.tag{font:600 13px system-ui;letter-spacing:2px;color:#17725a}h1{font-size:clamp(30px,3.8vw,46px);line-height:1.25;letter-spacing:-1px;margin:18px 0}h1 span{color:#087456}p{font-size:15px;color:#516861;margin:8px 0 20px}.intro p{font-size:16px;max-width:25em}.list{padding:0;list-style:none;margin:28px 0}.list li{display:flex;gap:10px;margin:12px 0;color:#38574e;font-size:15px}.list li:before{content:"✓";color:#137755;font-weight:bold}article{background:white;border-radius:22px;box-shadow:0 14px 40px #163e2909;border:1px solid #d9e4db;padding:30px}h2{font-size:20px;display:flex;gap:10px;align-items:center;margin:0}h2 b{display:inline-grid;place-items:center;background:#e1f5e8;color:#08674b;font:600 14px system-ui;border-radius:10px;width:30px;height:30px}.field{display:flex;align-items:center;background:#f4f8f6;border:1px solid #c1d6cd;border-radius:10px;overflow:hidden}input[type=password],input[type=text]{min-width:0;flex:1;font:15px ui-monospace,monospace;letter-spacing:0.6px;padding:14px;background:transparent;color:#143932;border:0}.field:focus-within{outline:2px solid #069665}button,a{font:inherit;font-weight:600;color:#12684f;cursor:pointer}button{font-size:14px;border:0;background:transparent;padding:10px}button:hover{text-decoration:underline}.actions{justify-content:space-between}.actions button{padding-left:0}label{display:flex;align-items:center;gap:8px;font-size:14px;color:#324d45;margin:5px 0 12px}input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#0a704f}hr{border:0;border-top:1px solid #e0e9e3;margin:22px 0}code{font:600 14px ui-monospace,monospace;color:#214b40}#go{display:flex;justify-content:center;align-items:center;gap:12px;background:#0c654c;color:white;border-radius:11px;font-size:16px;min-height:50px;text-decoration:none}#go:hover{background:#074d39}#go[aria-disabled=true]{background:#e6eee9;color:#527264;cursor:default}#go:after{content:"↗"}#feedback{font-size:13px;color:#416359;min-height:21px;line-height:1.5;margin:0 0 6px}.note{font-size:13px;margin:12px 0 0}details{max-width:400px;border-top:1px solid #d8e2db;padding:14px 0}summary{font-size:15px;cursor:pointer;font-weight:600}details p{font-size:14px!important;margin-bottom:0}footer{border-top:1px solid #dce4df;padding-top:18px;padding-bottom:24px;color:#657970;font-size:13px}footer a{font-weight:500}button:focus-visible,a:focus-visible{outline:3px solid #6dcfab;outline-offset:3px}[hidden]{display:none!important}@media(max-width:820px){main{display:block;padding-top:0}header,main,footer{padding-left:18px;padding-right:18px}.intro{padding-top:12px}.intro p{max-width:none}details{max-width:none}article{margin-top:16px;padding:22px}footer{flex-wrap:wrap}}
@@ -18,6 +18,7 @@
 <h1>在微信里使用<br><span>ChatGPT 和 Grok</span></h1>
 <p>把服务部署到自己的 Cloudflare 账户。可以只连接一位助手，也可以让两位一起回答。</p>
 <ul class="list"><li>准备 GitHub 和 Cloudflare 账户</li><li>ChatGPT 需支持 Your dot 和 MCP Events</li><li>Grok 需支持 Webhook 和远程 MCP</li></ul>
+<details><summary>让 AI 帮我安装</summary><p>复制给可操作本机终端和浏览器的 AI 助手。授权和扫码可能需要本人操作。</p><p id="prompt">请按 https://github.com/wang6693/wechat-duo-open 的 AI-INSTALL.md 在我的电脑上安装或继续配置微信双助手，使用我自己的免费 Cloudflare 和独立的 ChatGPT、Grok 任务，验证回传后在本机显示微信二维码。不要覆盖已有服务、泄露密钥或新增费用，只在需本人操作时通知我。</p><button id="copyPrompt">复制 AI 安装指令</button></details>
 <details><summary>已有部署，需要重新安装吗？</summary><p>不用。请打开已有的管理网址。不要让两个服务同时连接同一个微信，也不要直接更换管理密钥。</p></details>
 <details><summary>部署后怎样连接微信？</summary><p>打开 Cloudflare 部署结果里的 workers.dev 网址，核对项目名并收藏。用管理密钥登录，选择助手，按提示验证回传，最后用微信扫码。</p></details>
 <details><summary>没有看到密钥输入框怎么办？</summary><p>在自己的 Worker「设置 → 变量和机密」中添加 Secret，名称为 ADMIN_KEY。仅首次配置时填入新密钥。不要填到构建变量或代码里。</p></details>
@@ -42,6 +43,10 @@
 const repo = "wang6693/wechat-duo-open"
 const el=id=>document.getElementById(id)
 const key=el('key'),saved=el('saved'),go=el('go'),feedback=el('feedback')
+el('copyPrompt').onclick=async()=>{
+  try{await navigator.clipboard.writeText(el('prompt').textContent);el('copyPrompt').textContent='安装指令已复制'}
+  catch{el('copyPrompt').textContent='请手动复制上方说明'}
+}
 function update(){
   go.removeAttribute('href')
   go.setAttribute('aria-disabled','true')

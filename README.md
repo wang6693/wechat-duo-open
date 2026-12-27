@@ -6,6 +6,16 @@
 
 本版本供个人试用。助手是否能读取记忆或处理某种附件，取决于账号权限和平台能力。公开按钮的全新用户部署尚待实测。
 
+## 让 AI 帮我安装
+
+使用能操作本机终端和浏览器的 AI 助手。复制下面整句话发给它。可以指定只用一位助手或昵称。已安装的用户请回到原目录，不要重复新建。
+
+```text
+请按 https://github.com/wang6693/wechat-duo-open 的 AI-INSTALL.md 在我的电脑上安装或继续配置微信双助手，使用我自己的免费 Cloudflare 和独立的 ChatGPT、Grok 任务，验证回传后在本机显示微信二维码。不要覆盖已有服务、泄露密钥或新增费用，只在需本人操作时通知我。
+```
+
+需要你的 Cloudflare 账户、所选助手的原生任务权限，以及独立的微信。首次登录、平台确认和微信扫码可能需要本人操作。安装助手无需看到任何密钥。请保留安装目录和系统用户，详见[安装说明](AI-INSTALL.md)和[安装 Skill](.agents/skills/wechat-duo-install/SKILL.md)。
+
 ## 网页部署
 
 无需命令行。先用密码管理器生成并保存 64 位随机字母和数字作为 `ADMIN_KEY`，再进入 Cloudflare。已有实例请直接打开原管理网址。
@@ -15,6 +25,8 @@
 部署按钮会打开 Cloudflare 的项目创建向导。需要你本人完成账号授权、密钥填写和部署确认。请使用独立项目，核对权限和费用。不要连接已被其他服务使用的微信。
 
 ## 配置步骤
+
+免费账户的 Durable Objects 运行时长在账号内共享，建议仅运行一套持续接收的实例。遇到时长超额时请先核查用量，勿重复安装。
 
 使用公开按钮需要 Cloudflare、GitHub 和所选助手的相应权限。ChatGPT 账号需要支持自定义 MCP 应用、Your dot 和 MCP Events。Grok 需要 [Webhook 例行任务](https://docs.grok.com/grok-bot/routine-triggers)和[远程 MCP 连接器](https://docs.grok.com/grok-bot/mcp)。微信需要支持 iLink 扫码。缺少某一端的权限时可以只选另一端。
 

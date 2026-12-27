@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>微信双助手 · 连接与管理</title>
-<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+<link rel="stylesheet" href="/style.css"><script src="/app.js" type="module"></script>
 </head>
 <body>
 <header><div class="brand"><b>微</b> 微信双助手</div><button id="exit" hidden>退出管理</button></header>
@@ -50,7 +50,7 @@
 <div class="buttons"><button data-back>返回</button><button data-unlink="grok">解除连接</button><button data-probe="grok">验证回传</button><button class="primary" data-next="grok">继续</button></div>
 </section>
 <section hidden id="wechat">
-<h2>微信扫码</h2><p>首次请使用独立的微信，登录过期请用原微信重新扫码。请勿使用已接入其他服务的微信，以免挤掉原有会话。确认后会立即开始接收消息。</p>
+<h2>微信扫码</h2><p>首次请使用独立的微信，登录过期请用原微信重新扫码。请勿使用已接入其他服务的微信，以免挤掉原有会话。确认后会立即开始接收消息。持续接收会占用 Cloudflare 账户共享的免费运行时长，请避免与其他常驻实例共用额度。</p>
 <canvas hidden id="qr" width="300" height="300" aria-label="微信登录二维码"></canvas>
 <p id="scanInfo"></p><button data-back>返回</button> <button class="primary" id="scan">生成二维码</button>
 </section>

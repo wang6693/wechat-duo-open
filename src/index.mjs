@@ -10,7 +10,7 @@ export default {
   async fetch(req,env,ctx){
     const {origin,pathname:path}=new URL(req.url)
     try{
-      if(['/', '/app.js','/style.css'].includes(path)){
+      if(['/', '/instructions.js','/app.js','/style.css'].includes(path)){
         const response=await env.ASSETS.fetch(req)
         const headers=new Headers(response.headers)
         headers.set('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'")
@@ -24,7 +24,13 @@ export default {
         check(req.method==='POST'&&req.headers.get('origin')===origin&&req.headers.get('content-type')==='application/json'&&
           sameText(req.headers.get('authorization'),'Bearer '+env.ADMIN_KEY))
         if(!env.BRIDGE)return json({error:'请检查当前 Worker 的 Durable Object 绑定 BRIDGE 与首次迁移。'},503)
-        return hub(env).fetch(origin+path,{method:'POST',body:await readSmallBody(req)})
+        const body=await readSmallBody(req)
+        try{return await hub(env).fetch(origin+path,{method:'POST',body})}
+        catch(e){
+          if(e?.message?.includes('Exceeded allowed duration in Durable Objects free tier'))
+            return json({error:'Durable Objects 免费运行时长已耗尽。北京时间 08:00 重置，请核对同账户其他实例用量，勿重装。'},429)
+          return json({error:'存储暂时不可用。请先检查 Cloudflare 运行状态和用量，不要重复提交。'},500)
+        }
       }
       if(path==='/grok'||path.startsWith('/upload/'))return hub(env).fetch(req)
       if(path==='/enroll')return new Response(null,{status:404})

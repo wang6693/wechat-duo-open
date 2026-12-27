@@ -11,13 +11,13 @@ export function storage(){
     async setAlarm(at){this.at=at},async deleteAlarm(){this.at=undefined}
   }
 }
-export async function simulate(key,handler){
+export async function simulate(key,handler,ai=undefined){
   registerHooks({resolve(s,ctx,next){
     if(s==='cloudflare:workers')return {shortCircuit:true,url:'data:text/javascript,export class WorkerEntrypoint {}'}
     return next(s,ctx)
   }})
   const kv=new Map()
-  const env={ADMIN_KEY:key,OAUTH_KV:{
+  const env={AI:ai,ADMIN_KEY:key,OAUTH_KV:{
     async get(k,o){const v=kv.get(k)??null;return o?.type==='json'||o==='json'?JSON.parse(v):v},
     async put(k,v){kv.set(k,v)},async delete(k){kv.delete(k)},
     async list({prefix}){return {keys:[...kv.keys()].filter(n=>n.startsWith(prefix)).map(name=>({name})),list_complete:true}}
