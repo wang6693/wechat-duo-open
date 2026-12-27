@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微信双助手 · 连接与管理</title>
+<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="brand"><b>微</b> 微信双助手</div><button id="exit" hidden>退出管理</button></header>
+<main>
+<div class="top"><small>个人工作区　/　V1.0 RC</small><div id="badge">尚未登录</div></div>
+<h1 id="title">连接我的助手</h1>
+<p id="intro">在自己的 Cloudflare 空间管理微信私聊。</p>
+<nav hidden id="steps"></nav>
+<p id="bindings" role="status" hidden></p>
+<p id="error" role="alert"></p>
+<section id="login">
+<form id="signin"><label>管理密钥<input type="password" required id="admin" placeholder="部署时保存的 ADMIN_KEY" autocomplete="current-password"></label>
+<button class="primary">进入管理页</button></form>
+<details><summary>部署时没有填写管理密钥？</summary><p>首次部署时，打开 Cloudflare → Workers 和 Pages → 刚创建的项目 → 设置 → 变量和机密，添加类型为 Secret 的 ADMIN_KEY，保存并部署后再登录。请勿把密钥填到构建变量里。已有数据请使用原密钥。</p></details>
+<p>请先核对并收藏自己的管理网址。这里填写部署时设置的 ADMIN_KEY。退出后需要重新验证。</p>
+</section>
+<section hidden id="choose">
+<h2>选择助手和昵称</h2><p>勾选一位或两位。未点名时，所有已选助手分别回复。</p>
+<div class="cols">
+<label><input id="useDot" type="checkbox" checked> ChatGPT · Your dot<input aria-label="ChatGPT 昵称" id="dotName" value="ChatGPT" maxlength="16"></label>
+<label><input id="useGrok" type="checkbox" checked> Grok Bot<input aria-label="Grok 昵称" id="grokName" value="Grok" maxlength="16"></label>
+</div>
+<p>昵称可用汉字、字母、数字、下划线或短横线，最长 16 字，两个昵称不能互为前缀。取消勾选会解除该助手连接。</p>
+<button class="primary" id="save">保存并继续</button>
+</section>
+<section hidden id="dot">
+<h2>连接 ChatGPT</h2>
+<ol><li>在 ChatGPT 的应用设置中创建自定义 MCP 应用，选择 OAuth。填入下方地址，用管理密钥授权。</li>
+<li>在原生 Your dot 中启用这个应用，粘贴下方任务说明。允许它使用事件和对应工具。若账号没有这些入口，请返回选择助手。</li></ol>
+<div id="dotCopy"></div><p id="dotInfo"></p>
+<p id="dotRepair"></p><button id="rebind" hidden>原任务恢复失败？重新配对回调</button>
+<div class="buttons"><button data-back>返回</button><button data-unlink="dot">解除连接</button><button data-probe="dot">验证回传</button><button class="primary" data-next="dot">继续</button></div>
+</section>
+<section hidden id="grok">
+<h2>连接 Grok Bot</h2>
+<ol><li>在连接应用中添加自定义连接器，选择 Remote HTTPS。填入服务地址，添加名为 <code>Authorization</code> 的请求头，值用下面的复制按钮获取。</li>
+<li>请 Grok Bot 按下方说明创建例行任务并启用这个连接器。打开任务的 Webhook 设置，将网址和密钥填到这里。</li></ol>
+<div id="grokCopy"></div>
+<button id="token">复制 Authorization 请求头的值</button>
+<form id="hook"><label>Webhook 网址<input required id="url" type="password" autocomplete="off"></label>
+<label>Webhook 密钥<input required id="secret" type="password" autocomplete="off" placeholder="可粘贴完整 Authorization 值"></label>
+<button>保存 Webhook</button></form>
+<p id="grokInfo"></p>
+<div class="buttons"><button data-back>返回</button><button data-unlink="grok">解除连接</button><button data-probe="grok">验证回传</button><button class="primary" data-next="grok">继续</button></div>
+</section>
+<section hidden id="wechat">
+<h2>微信扫码</h2><p>首次请使用独立的微信，登录过期请用原微信重新扫码。请勿使用已接入其他服务的微信，以免挤掉原有会话。确认后会立即开始接收消息。</p>
+<canvas hidden id="qr" width="300" height="300" aria-label="微信登录二维码"></canvas>
+<p id="scanInfo"></p><button data-back>返回</button> <button class="primary" id="scan">生成二维码</button>
+</section>
+<section hidden id="manage">
+<h2>连接状态</h2><div id="summary"></div>
+<p>暂停会清空待处理任务与追问上下文，已在发送的消息可能仍会送达。解除微信会清除本服务保存的会话。</p>
+<div class="buttons"><button id="toggle" class="primary"></button><button id="rescan" class="primary" hidden>重新扫码</button><button id="edit">修改连接</button><button id="logout">解除微信</button></div>
+</section>
+<footer>仅供本人使用　·　不需要模型 API Key</footer>
+</main></body></html>

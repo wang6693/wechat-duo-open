@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+.env*
+*.log
+*.pem
+*.key
+*.sqlite*
+dist/
+.pnpm-store/
+/runtime/
+/Open.url
