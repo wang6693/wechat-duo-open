@@ -6,9 +6,9 @@ import {handoff} from './handoff.mjs'
 const state='.wrangler/agent.json'
 async function run([action,...args]){
   check(Number(process.versions.node.split('.')[0])>=24,'需要 Node.js 24 或更高版本。')
-  check(action==='install'||(['status','quota','scan','backup'].includes(action)&&!args.length)||
+  check(action==='install'||action==='retry-grok'&&!args.length||(['status','quota','scan','backup'].includes(action)&&!args.length)||
     ['pair','task','verify'].includes(action)&&args.length===1&&['dot','grok'].includes(args[0]),
-    '用法 node agent/setup.mjs install [dot] [grok] | status | quota | pair|task|verify dot|grok | scan | backup')
+    '用法 node agent/setup.mjs install [dot] [grok] | status | quota | retry-grok | pair|task|verify dot|grok | scan | backup')
   const names=action==='install'?select(args):null
   check(names||existsSync(state),'没有找到本机记录，请先核对原安装目录。')
   const record=names?await deploy(state):readRecord(state)
@@ -26,9 +26,9 @@ async function run([action,...args]){
     await handoff(action==='pair'?args[0]:action,api,record,key)
     if(action==='backup')return {origin:record.origin,closed:true}
   }
-  const s=names?await configure(api,names,args.length>0):action==='verify'?await probe(api,args[0]):await api('status')
+  const s=names?await configure(api,names,args.length>0):action==='retry-grok'?await probe(api,'grok',true):action==='verify'?await probe(api,args[0]):await api('status')
   const result=summary(s,record)
   console.log(JSON.stringify(result))
-  if(action==='verify'&&!s[args[0]].verified)process.exitCode=2
+  if((action==='verify'&&!s[args[0]].verified)||(action==='retry-grok'&&!s.grok.verified))process.exitCode=2
 }
 run(process.argv.slice(2)).then(result=>{if(result)console.log(JSON.stringify(result))}).catch(fail)

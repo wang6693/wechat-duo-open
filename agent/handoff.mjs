@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto'
 import {spawn} from 'node:child_process'
 import {join} from 'node:path'
 import {check,SetupError} from './deploy.mjs'
-import {next,task} from './flow.mjs'
+import {next,task,canRepairGrok} from './flow.mjs'
 
 // A short-lived browser handoff. Never put an administrator key or QR in model output.
 function page(mode,label,origin){
@@ -16,8 +16,8 @@ ${scan?'<p>请勿使用已接入其他服务的微信。在手机上确认后会
 `<p>${grok?'添加 Remote HTTPS 连接器，名称用上方 Duo 编号。请求头名为 Authorization。':backup?'仅复制到自己的密码管理器。丢失后无法恢复。':'创建同名 OAuth 应用。只在上方域名的授权页粘贴管理密钥。'}</p>
 ${backup?'':'<button data-copy="address">复制服务地址</button> '}
 <button data-copy="secret">复制${grok?'Authorization 的值':'管理密钥'}</button>
-${backup?'':'<p>启用同名连接，仅将任务说明交给助手。</p><button data-copy="instructions">复制任务说明</button>'}
-${grok?'<form autocomplete="off"><p>从新建任务的 Webhook 设置中取回两项内容。</p><label>Webhook 网址<input type="password" required id="url"></label><label>Webhook 密钥<input type="password" required id="key"></label><button>保存 Webhook</button></form>':''}
+${backup?'':'<p>启用同名连接，仅将任务说明交给助手。'+(grok?'':'请使用侧栏中你命名的原生助手。')+'</p><button data-copy="instructions">复制任务说明</button>'}
+${grok?'<form autocomplete="off"><p>在 Grok Bot 桌面端打开同名任务，分别复制 Webhook URL 和 Webhook 密钥（也可用完整 Authorization 标头）。不要使用连接器的请求头。</p><label>Webhook 网址<input type="password" required id="url"></label><label>Webhook 密钥<input type="password" required id="key"></label><button>保存 Webhook</button></form>':''}
 <p>用完请清理剪贴板和历史记录。不要把密钥贴到聊天中。</p><button id="done">结束本页</button>`}
 <p id="msg" role="status"></p></article>
 <script>
@@ -36,9 +36,21 @@ for(const b of document.querySelectorAll('[data-copy]'))b.onclick=async()=>{
 const done=document.getElementById('done')
 if(done)done.onclick=()=>call('done').then(()=>end('可以关闭本页。')).catch(failed)
 const form=document.querySelector('form')
+function validURL(value){
+  try{const u=new URL(value);return ['https://api2.cursor.sh','https://api.cursor.com','https://api.grok.com','https://api.x.ai'].includes(u.origin)&&!u.username&&!u.password&&!u.hash&&u.pathname!=='/'}catch{return false}
+}
+function validKey(value){return !value.includes('://')&&/^[!-~]{8,2048}$/.test(value.replace(/^(?:Authorization: *)?Bearer +/i,''))}
+if(form)form.oninput=e=>{
+  const x=e.target,v=x.value.trim()
+  msg.textContent=!v?'':x.id==='url'?(validURL(v)?'网址格式正确':'请重新复制 Webhook URL'):(validKey(v)?'密钥格式正确':'请重新复制 Webhook 密钥或完整授权标头')
+}
 if(form)form.onsubmit=async e=>{
-  e.preventDefault();form.querySelector('button').disabled=true
-  try{await call('hook',{url:document.getElementById('url').value.trim(),key:document.getElementById('key').value});end('已保存。请让安装助手验证回传。')}catch{failed()}finally{form.reset()}
+  e.preventDefault()
+  const url=document.getElementById('url').value.trim(),key=document.getElementById('key').value.trim()
+  if(!validURL(url)||!validKey(key)){msg.textContent=!validURL(url)?'请重新复制 Webhook URL':'请重新复制 Webhook 密钥或完整授权标头';return}
+  msg.textContent='正在核对并保存…'
+  form.querySelector('button').disabled=true
+  try{await call('hook',{url,key});end('已保存。请让安装助手验证回传。')}catch{failed()}finally{form.reset()}
 }
 async function show(){
   const {qr}=await call('qr'),w=Math.floor(368/(qr.size+8))
@@ -63,7 +75,8 @@ function open(url){
 }
 export async function handoff(mode,api,record,key,launch=open){
   const s=mode==='backup'?null:await api('status')
-  check(mode==='backup'||mode==='scan'&&next(s)==='scan'||['dot','grok'].includes(mode)&&next(s)==='pair_'+mode,'此步骤未就绪或已完成。请先检查 status。')
+  const repair=mode==='grok'&&canRepairGrok(s)
+  check(repair||mode==='backup'||mode==='scan'&&next(s)==='scan'||['dot','grok'].includes(mode)&&next(s)==='pair_'+mode,'此步骤未就绪或已完成。请先检查 status。')
   const cap=randomBytes(32).toString('hex')
   const info=['dot','grok'].includes(mode)?task(s,record,mode):{}
   const html=page(mode,'Duo'+record.name.slice(-7),record.origin)
@@ -94,7 +107,11 @@ export async function handoff(mode,api,record,key,launch=open){
         if(op==='done')done=true
         else if(op==='secret'&&mode!=='scan')result.value=mode==='grok'?(await api('token')).header:key
         else if(['address','instructions'].includes(op)&&info.address)result.value=info[op]
-        else if(op==='hook'&&mode==='grok'&&next(await api('status'))==='pair_grok'){
+        else if(op==='hook'&&mode==='grok'){
+          const latest=await api('status')
+          if(repair?(!canRepairGrok(latest)||latest.health.grok.at!==s.health.grok.at):next(latest)!=='pair_grok')return deny()
+          if(typeof secret!=='string'||secret.trim()===url||secret.includes('://')||
+            secret.trim().replace(/^(?:Authorization:\s*)?Bearer\s+/i,'')===(await api('token')).header.slice(7))return deny()
           await api('hook',{url,key:secret});done=true
         }else if(op==='qr'&&mode==='scan'&&!issued){
           issued=true;result=await api('qr')
@@ -103,7 +120,10 @@ export async function handoff(mode,api,record,key,launch=open){
         }else return deny()
         res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(result))
         if(done)finish()
-      }catch{res.writeHead(409).end();finish(true)}
+      }catch(e){
+        if(e instanceof SetupError)console.error(e.message)
+        res.writeHead(409).end();finish(true)
+      }
       finally{busy=false}
     })
     server.on('error',finish)

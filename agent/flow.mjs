@@ -76,11 +76,14 @@ export function task(s,record,side){
   return {label,address:record.origin+(side==='dot'?'/mcp':'/grok'),
     instructions:'仅使用名为 '+label+' 的专用连接和全新任务 '+label+'，不要修改已有任务。'+instructions(side,s.names)}
 }
-export async function probe(api,side){
+export function canRepairGrok(s){
+  return next(s)==='check_grok'&&s.health.grok.state==='failed'&&!s.wechat&&!s.running
+}
+export async function probe(api,side,retry=false){
   let s=await api('status')
   check(sides.includes(side)&&s.names?.[side]&&s[side].configured,'连接尚未就绪。')
   if(s[side].verified)return s
-  check(next(s)==='verify_'+side,'已有验证记录或前序步骤未完成。请检查助手活动，不自动重试。')
+  check(retry?side==='grok'&&canRepairGrok(s):next(s)==='verify_'+side,'已有验证记录或前序步骤未完成。请检查助手活动，不自动重试。')
   await api('probe',{side})
   for(let n=0;n<15;n++){
     s=await api('status')

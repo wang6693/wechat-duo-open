@@ -46,8 +46,8 @@ async function local(mode,api,run){
   const ready=new Promise(r=>resolve=r)
   const end=handoff(mode,api,record,key,href=>{resolve(new URL(href))})
   const url=await Promise.race([ready,end])
-  const request=(op,cap=url.hash.slice(1),origin=url.origin)=>fetch(url.origin,{method:'POST',headers:{Origin:origin,
-    Authorization:'Bearer '+cap,'Content-Type':'application/json'},body:JSON.stringify({op})})
+  const request=(op,cap=url.hash.slice(1),origin=url.origin,fields={})=>fetch(url.origin,{method:'POST',headers:{Origin:origin,
+    Authorization:'Bearer '+cap,'Content-Type':'application/json'},body:JSON.stringify({op,...fields})})
   const page=await (await fetch(url.origin)).text()
   assert.ok(!page.includes(key)&&!page.includes(url.hash.slice(1)))
   new Function(page.match(/<script>([\s\S]+?)<\/script>/)[1])
@@ -135,4 +135,48 @@ test('agent moves from OAuth subscription through both probes to scan and poll',
   assert.equal(next(s),'poll_pending')
   s.health.last=Date.now()
   assert.equal(next(s),'receiving')
+})
+
+test('repair is explicit, only a confirmed Grok failure allows retry',async()=>{
+  const s=start()
+  s.dot.configured=s.dot.verified=s.grok.configured=true
+  let calls=0
+  const api=async op=>{if(op==='probe'){calls++;s.grok.verified=true}return s}
+  for(const state of ['unknown','waiting','timed_out','claimed']){
+    s.health.grok={state}
+    await assert.rejects(probe(api,'grok',true),/已有验证/)
+  }
+  s.health.grok={state:'failed'}
+  await assert.rejects(probe(api,'grok'),/已有验证/)
+  assert.equal(next(await probe(api,'grok',true)),'scan')
+  await probe(api,'grok',true)
+  assert.equal(calls,1)
+})
+
+test('local repair blocks URL or connector secret in hook password and checks fresh status',async()=>{
+  const s=start()
+  s.dot={configured:true,verified:true}
+  s.grok.configured=true
+  s.health.grok={state:'failed',at:1}
+  const token=randomBytes(32).toString('hex'),url='https://api.grok.com/example',saved=[]
+  const api=async(op,data)=>{
+    if(op==='status')return structuredClone(s)
+    if(op==='token')return {header:'Bearer '+token}
+    if(op==='hook')saved.push(data)
+  }
+  await local('grok',api,async(request,page)=>{
+    const validators=page.slice(page.indexOf('function validURL'),page.indexOf('if(form)form.oninput'))
+    const {validURL,validKey}=new Function(validators+';return {validURL,validKey}')()
+    assert.ok(validURL(url)&&!validURL('https://example.invalid')&&!validKey(url))
+    assert.ok(validKey('Authorization: Bearer sample-token'))
+    const send=key=>request('hook',undefined,undefined,{url,key})
+    for(const bad of [url,'Bearer '+token])assert.equal((await send(bad)).status,403)
+    s.health.grok.at=2
+    assert.equal((await send('sample-token')).status,403)
+    await request('done')
+  })
+  await local('grok',api,async request=>{
+    assert.equal((await request('hook',undefined,undefined,{url,key:'sample-token'})).status,200)
+  })
+  assert.equal(saved.length,1)
 })

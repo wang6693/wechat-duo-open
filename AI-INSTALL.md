@@ -14,10 +14,11 @@
 
 每次以 `status` 的 origin、label 和 next 为准。各助手只建一个以该 label 命名的独立连接和任务。任务必须只启用同名连接，不允许改动用户其他连接和任务。先检查是否已存在对应名称。连接平台的可用性取决于用户账号。不要用普通模型接口代替原生任务。
 
-- **pair_dot**　用 `task dot` 取服务地址、名称和任务说明。用 `pair dot` 打开本机临时交接页并保持进程运行。浏览器进入用户 ChatGPT 的应用设置，创建自定义 MCP 应用，选择 OAuth，地址为该 origin 下的 /mcp。核实授权页面为同一 HTTPS origin 的 /authorize 后，从临时页复制管理密钥，直接粘贴到密码框，同意并返回。在原生 Your dot 启用该应用，将任务说明作为创建任务的请求，允许 MCP Events 和对应工具。核实活动后点「结束本页」。
+- **pair_dot**　用 `task dot` 取服务地址、名称和任务说明。用 `pair dot` 打开本机临时交接页并保持进程运行。浏览器进入用户 ChatGPT 的插件目录，选择「添加 → 添加自定义 MCP 服务器」或对应的应用设置，创建自定义 MCP 应用，选择 OAuth，地址为该 origin 下的 /mcp。核实授权页面为同一 HTTPS origin 的 /authorize 后，从临时页复制管理密钥，直接粘贴到密码框，同意并返回。点击侧栏中用户自己的原生助手名称进入 Your dot 专属对话，普通「新聊天」可能无法创建原生任务。在原生 Your dot 启用该应用，将任务说明作为创建任务的请求，允许 MCP Events 和对应工具。核实活动后点「结束本页」。
 - **await_subscription**　已授权但尚无有效订阅。核对同名应用和 Your dot 任务，必要时用 `task dot` 取说明完成尚未创建的任务。等待订阅并回读，禁止改成定时任务。
-- **pair_grok**　用 `task grok` 与 `pair grok`。在 Grok Bot 添加同名 Remote HTTPS 连接器，地址为该 origin 下的 /grok。使用临时页复制 Authorization 的完整值，只粘贴到请求头对应的值栏。在 Grok Bot 用任务说明创建同名 Webhook 例行任务并启用该连接器。在新任务的 Webhook 设置分别复制网址和密钥，直接粘贴到临时页的两个密码框并保存。不能把连接器请求头当成 Webhook 密钥。
+- **pair_grok**　用 `task grok` 与 `pair grok`。在独立 Grok Bot 的「设置 → Connect Apps → Add a custom connector」添加同名 Remote HTTPS 连接器（有些界面将请求头翻译成「标题」），地址为该 origin 下的 /grok。使用临时页复制 Authorization 的完整值，只粘贴到请求头对应的值栏。在 Grok Bot 用任务说明创建同名 Webhook 例行任务并启用该连接器。如果网页版提示到桌面端取值，请在同账户 Grok Bot 桌面端打开同名 Bot 的「例行任务」。在该任务的 Webhook 设置分别复制 Webhook URL 和 Webhook 密钥（也支持完整的 Authorization 标头），直接粘贴到临时页的两个密码框并保存。每次切回桌面端先确认同名任务弹窗仍打开，按钮完整可见。以新的「已复制」提示及交接页的「网址格式正确」「密钥格式正确」为准。不可将上次的复制提示当成新结果，也不能把连接器请求头当成 Webhook 密钥。
 - **verify_dot / verify_grok**　确认新任务已启用，执行 `verify dot` 或 `verify grok`。每端会用一次助手任务额度，不发微信。不能产生新增费用。只在回读 verified 为真后继续。**check_dot / check_grok** 表示已有记录，查活动和状态，不重复触发。退出码 2 表示未确认。
+- **明确失败的修复**　仅在 check_grok 且 state 为 failed 时，核对同名任务的触发情况。保留已建 Bot、任务与连接器，用 `pair grok` 重新填入该任务的网址和授权标头，确认交接页显示「已保存」且距上次验证至少 60 秒后，再执行一次 `retry-grok`。结果未知、等待中或已验证时不重复触发。使用浏览器自动化时如剪贴板隔离，先聚焦密码框并使用系统右键粘贴，密文保持遮罩，不能根据遮罩长度判断凭据正确性。
 - **quota**　执行此命令可以在管理服务异常时单独检查 Cloudflare 账户当日、前一日共享时长。遇到 HTTP 500 先检查用量和错误，不能仅凭状态码判断。共享免费时长每日 00:00 UTC 重置。
 - **scan**　两端或已选单端就绪，用 `scan` 在用户电脑的默认浏览器展示临时二维码。扫码前自动核对用量。按全天 128 MB 估算，约需 11,059 GB·s。若当日或前一日其他实例用量加上估算值超过每日 13,000 GB·s，安装器将暂停此步。未读到用量时先诊断权限，不要擅自改动其他服务。估算不保证实际余量，详见 [Cloudflare 定价](https://developers.cloudflare.com/durable-objects/platform/pricing/)。提醒只用未接入其他服务的独立微信，由本人扫码确认，确认后立即开始接收。不要将二维码贴入聊天。过期后先查状态再按需重开。
 - **poll_pending**　等待第一次成功轮询再查。**receiving** 表示近期轮询成功。**paused / poll_stale / review_session** 先查状态，禁止自动换绑、重建或恢复暂停的服务。
