@@ -6,7 +6,7 @@
 
 1. 使用用户指定的可信来源。在独立的持久目录中工作，已有目录先查进度。只检查安装记录是否存在，不读内容，不打印环境变量或令牌。已有网页版或 Windows 安装请使用原入口，不能通过另建项目恢复旧数据。
 2. 使用 Node.js 24 或更新版本。全新目录按 package.json 锁定版本执行 `pnpm install --frozen-lockfile`。缺 pnpm 时用 `npm exec --yes --package=pnpm@11.25.0 -- pnpm install --frozen-lockfile`。不全局安装依赖，不执行通用 deploy 命令。缺 Node 时按用户授权使用可信运行时。
-3. 确认目标是用户自己的独立免费 Cloudflare 环境。安装器使用 Wrangler 的现有授权或打开浏览器登录。只支持一个可确定的账户和已设置的 workers.dev 子域名。核实平台权限、用量与套餐，有收费或升级提示即停。不要启用额外服务。能力不明不要擅自换助手。
+3. 确认目标是用户自己的独立免费 Cloudflare 环境。安装器使用 Wrangler 的现有授权或打开浏览器登录。若 OAuth 授权界面允许逐账户授权，只选择本次独立账户；权限仅保留 Account Read、Workers Write、Workers KV Storage Write、Workers Routes Write、Workers Scripts Write、Workers AI Write 及平台必需项。不要授予 Billing Write。若旧授权看不到新账户，保留原授权。Windows 上可将本次终端的 `XDG_CONFIG_HOME` 设置为安装目录下 `.wrangler/lab-auth` 的绝对路径，再运行安装命令，由安装器发起新 OAuth 登录。后续命令保持相同配置路径；如果 Wrangler 仍使用旧版全局配置目录，先核实实际登录配置来源，勿改写生产凭据。若用户已有其他持续运行服务，请在 Cloudflare 的账户切换菜单创建独立免费账户，以隔离共享额度。多个账户时，从控制台确认目标账户的 Account ID，设置当前进程的 `CLOUDFLARE_ACCOUNT_ID`（PowerShell 示例 `$env:CLOUDFLARE_ACCOUNT_ID = '目标账户ID'`），不要默认选第一项。新安装记录会保存账户选择，续装自动使用原账户；旧记录须明确指定原账户。全新空账户未设置 workers.dev 子域名时，安装器会在确认不存在后创建随机子域名并回读。已有 Worker 或原安装记录时请核对现有子域，不自动更换。核实平台权限、用量与套餐，有收费或升级提示即停。不要启用额外服务。能力不明不要擅自换助手。
 4. 下文命令均以 `node agent/setup.mjs` 开头。首次用 `install`，默认双助手。示例 `install dot`、`install grok=小星`、`install dot=小白 grok=小星`。安装器会新建随机名称、独立 KV 和 SQLite 存储，绑定 AI 及静态资源，自动设置管理密钥。Windows 使用当前用户加密，其他系统按仅本人可读写权限保存明文。请保留原安装目录和系统用户，勿提交或分享 .wrangler 目录。
 5. 存在 `.wrangler/agent.json` 时执行 `status`。未完成部署用原目录的 `install` 核对同名资源，不会重新部署。未配置时用首次所选昵称续装。已有配置不会被覆盖。若结果未知，查目标项目和当前步骤，禁止删记录重试。未找到记录且有旧资源，请定位原始安装目录。
 

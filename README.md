@@ -24,9 +24,15 @@
 
 部署按钮会打开 Cloudflare 的项目创建向导。需要你本人完成账号授权、密钥填写和部署确认。请使用独立项目，核对权限和费用。不要连接已被其他服务使用的微信。
 
+## Windows x64 便携安装
+
+在 [GitHub Releases](https://github.com/wang6693/wechat-duo-open/releases) 查看可用版本和下载文件。Windows 便携 ZIP 随正式版本提供。解压后双击 `Install.cmd`，按提示登录独立免费 Cloudflare 账户。首次安装需要联网。
+
+安装成功后双击 `Open.url` 打开管理页，再双击 `CopyKey.cmd` 复制管理密钥，先保存到密码管理器再粘贴。接着从下方第 2 步配置助手。保留原目录和 Windows 用户，已有实例直接打开原管理网址。
+
 ## 配置步骤
 
-免费账户的 Durable Objects 运行时长在账号内共享，建议仅运行一套持续接收的实例。遇到时长超额时请先核查用量，勿重复安装。
+免费账户的 Durable Objects 运行时长在账号内共享，建议每个独立 Cloudflare 账户仅运行一套持续接收的实例。已有持续运行的服务时，请新建独立免费账户，避免互相挤占额度。遇到时长超额时请先核查用量，勿重复安装。
 
 使用公开按钮需要 Cloudflare、GitHub 和所选助手的相应权限。ChatGPT 账号需要支持自定义 MCP 应用、Your dot 和 MCP Events。Grok 需要 [Webhook 例行任务](https://docs.grok.com/grok-bot/routine-triggers)和[远程 MCP 连接器](https://docs.grok.com/grok-bot/mcp)。微信需要支持 iLink 扫码。缺少某一端的权限时可以只选另一端。
 

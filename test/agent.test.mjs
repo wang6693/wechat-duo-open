@@ -4,6 +4,35 @@ import {select,configure,summary,next,task,probe,client} from '../agent/flow.mjs
 import {handoff} from '../agent/handoff.mjs'
 import {simulate} from './local.mjs'
 import {randomBytes} from 'node:crypto'
+import {ensureSubdomain,selectAccount} from '../agent/deploy.mjs'
+
+test('explicit independent Cloudflare account and persisted account guard',()=>{
+  const personal='a'.repeat(32),lab='b'.repeat(32)
+  const accounts=[{id:personal},{id:lab}]
+  assert.throws(()=>selectAccount(accounts),/多个/)
+  assert.equal(selectAccount(accounts,lab),lab)
+  assert.equal(selectAccount(accounts,undefined,lab),lab)
+  assert.throws(()=>selectAccount(accounts,personal,lab),/不符/)
+  assert.throws(()=>selectAccount(accounts,'c'.repeat(32)),/不可访问/)
+})
+test('initialize a missing subdomain only in an empty new account',async()=>{
+  let domain=null,writes=0,scripts=[]
+  const api=async(path,options={})=>{
+    if(path.endsWith('/scripts'))return scripts
+    assert.equal(path,'/workers/subdomain')
+    if(options.body){writes++;domain=options.body}
+    return domain
+  }
+  await assert.rejects(ensureSubdomain(api,'/workers',{}),/原账户/)
+  scripts=[{id:'existing'}]
+  await assert.rejects(ensureSubdomain(api,'/workers',null),/已有 Worker/)
+  assert.equal(writes,0)
+  scripts=[]
+  const name=await ensureSubdomain(api,'/workers',null)
+  assert.match(name,/^wechat-duo-[a-f0-9]{12}$/)
+  assert.equal(await ensureSubdomain(api,'/workers',{}),name)
+  assert.equal(writes,1)
+})
 
 const record={name:'duo-0123456789abcdef',origin:'https://example.invalid'}
 const key=randomBytes(32).toString('hex')
