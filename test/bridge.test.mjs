@@ -58,6 +58,8 @@ async function call(b,side,name,a){
 test('strict owner, unique names, single assistant, int64 dedup, encrypted rows',()=>{
   assert(!validNames({dot:'小',grok:'小张'}))
   assert(!validNames({dot:'@张'}))
+  assert(!validNames({dot:'两位'}))
+  assert(!validNames({dot:'两位助手',grok:'小克'}))
   const {db,push,latest}=fixture(undefined,{dot:'小李'})
   for(const override of [{group_id:'g'},{from_user_id:'x'},{to_user_id:''},{context_token:null},{create_time_ms:1},{message_type:2}])
     receive(db,{...msg('不应出现'),...override},session,names)
@@ -94,23 +96,26 @@ test('latest committed answer only, no cross-talk, named edits and topic reset',
   assert(latest('dot')&&latest('grok'))
 })
 
-test('one-shot mention, both pairing orders, private file follow-up and bad upload invalidation',()=>{
+test('sticky mention, both pairing orders, private file follow-up and bad upload invalidation',()=>{
   const {db,push,latest}=fixture()
   push('@月亮');push('',file);push('提取内容')
   assert.equal(latest('grok').file.kind,'txt')
   assert(!latest('dot'))
   push('今天天气')
-  assert(latest('dot')&&latest('grok'))
+  assert(latest('grok')&&!latest('dot'))
+  assert(!latest('grok').file)
   push('刚才的文件是什么')
-  assert(!latest('dot'))
+  assert(latest('grok').file.kind==='txt'&&!latest('dot'))
   const id=latest('grok').id
   push('@星星 翻译一下')
   assert.equal(latest('grok').id,id)
   push('@星星 请分析这张图');push('',file)
   assert.equal(latest('dot').text,'请分析这张图')
   assert(!latest('grok'))
+  push('@两位')
   push('',file,file);flush(db,names)
   assert.equal(latest('dot').file.items.length,2)
+  assert.equal(latest('grok').file.items.length,2)
   push('',{type:4,file_item:{}})
   assert(!db.get('asset'))
 })
@@ -132,8 +137,88 @@ test('a named caption arriving before its image cannot expose it to the other as
     assert.match(latest('dot').text,/四位数字/)
     assert.doesNotMatch(latest('dot').text,/读文档/)
     push('今天天气')
+    assert(latest('dot')&&!latest('grok'))
+    push('@两位')
+    push('今天天气')
     assert(latest('dot')&&latest('grok'))
   }
+})
+
+test('continuous session mode: default both, @ChatGPT sticky, @Grok switch, @两位/新话题 reset, 15m timeout, proactive isolation',()=>{
+  const duo={dot:'ChatGPT',grok:'Grok'}
+  const {db,push,latest}=fixture(undefined,duo)
+
+  // Initial state: dual-assistant replies.
+  push('周末去哪玩')
+  assert(latest('dot')&&latest('grok'))
+  assert(!db.get('sticky'))
+
+  // @ChatGPT enters ChatGPT exclusive session; subsequent non-heuristic follow-ups and independent questions stay on ChatGPT.
+  push('@ChatGPT 以前做过运动计划吗')
+  assert(latest('dot')&&!latest('grok'))
+  remember(db,latest('dot'),'包括半蹲和鸟狗式。')
+  push('你能生成那些动作的视频给我吗？')
+  assert(latest('dot')&&!latest('grok'))
+  assert.match(latest('dot').text,/半蹲和鸟狗式/)
+  push('今天有什么新闻')
+  assert(latest('dot')&&!latest('grok'))
+
+  // Background proactive push from Grok does not hijack ChatGPT exclusive session.
+  remember(db,{id:'wx_proactive_1',side:'grok',proactive:true},'Grok 简报：新芯片发布')
+  push('再聊一条科技消息')
+  assert(latest('dot')&&!latest('grok'))
+  assert.match(latest('dot').text,/今天有什么新闻/)
+  assert.doesNotMatch(latest('dot').text,/新芯片发布/)
+
+  // Immediate explicit @Grok after a proactive push switches to Grok with that push context.
+  remember(db,{id:'wx_proactive_2',side:'grok',proactive:true},'Grok 快讯：电池突破')
+  push('@Grok 展开讲讲')
+  assert(latest('grok')&&!latest('dot'))
+  assert.match(latest('grok').text,/电池突破/)
+  push('顺便查下天气')
+  assert(latest('grok')&&!latest('dot'))
+
+  // Standalone @两位 restores dual-assistant mode.
+  push('@两位')
+  assert(!db.get('sticky')&&!db.get('focus'))
+  push('恢复后的第一个问题')
+  assert(latest('dot')&&latest('grok'))
+
+  // Standalone @ChatGPT enters exclusive session immediately without 6s delay for plain text.
+  push('@ChatGPT')
+  assert.equal(db.get('sticky').to,'dot')
+  push('单发点名后的问题')
+  assert(latest('dot')&&!latest('grok'))
+
+  // @两位 with inline text immediately restores dual-assistant mode and dispatches to both.
+  push('＠两位 同时问两个助手')
+  assert(!db.get('sticky'))
+  assert.equal(latest('dot').text,'同时问两个助手')
+  assert.equal(latest('grok').text,'同时问两个助手')
+
+  // 新话题 also exits exclusive session and restores dual-assistant mode.
+  push('@Grok 单独聊一下')
+  assert(latest('grok')&&!latest('dot'))
+  push('新话题')
+  assert(!db.get('sticky')&&!db.get('focus'))
+  push('新话题后的问题')
+  assert(latest('dot')&&latest('grok'))
+
+  // 15 minutes without a new message automatically restores dual-assistant mode; activity within 15m refreshes TTL.
+  const t0=Date.now()
+  receive(db,{...msg('@ChatGPT 开始计时'),create_time_ms:t0},session,duo,t0)
+  assert(latest('dot')&&!latest('grok'))
+  const t10=t0+10*60000
+  receive(db,{...msg('10分钟内续期'),create_time_ms:t10},session,duo,t10)
+  assert(latest('dot')&&!latest('grok'))
+  assert.equal(db.get('sticky').until,t10+15*60000)
+  const t24=t10+14*60000
+  receive(db,{...msg('续期后第14分钟仍在专属会话'),create_time_ms:t24},session,duo,t24)
+  assert(latest('dot')&&!latest('grok'))
+  const t40=t24+15*60000+1000
+  receive(db,{...msg('超过15分钟无新消息'),create_time_ms:t40},session,duo,t40)
+  assert(latest('dot')&&latest('grok'))
+  assert(!db.get('sticky'))
 })
 
 test('synthetic QR + atomic poll + expiry, cursor and timeouts',async()=>{

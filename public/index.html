@@ -21,12 +21,12 @@
 <p>请先核对并收藏自己的管理网址。这里填写部署时设置的 ADMIN_KEY。退出后需要重新验证。</p>
 </section>
 <section hidden id="choose">
-<h2>选择助手和昵称</h2><p>勾选一位或两位。未点名时，所有已选助手分别回复。</p>
+<h2>选择助手和昵称</h2><p>勾选一位或两位。默认由已选助手分别回复；点名某位后进入其专属会话，发送 @两位、“新话题”或 15 分钟无新消息后自动恢复。</p>
 <div class="cols">
 <label><input id="useDot" type="checkbox" checked> ChatGPT · Your dot<input aria-label="ChatGPT 昵称" id="dotName" value="ChatGPT" maxlength="16"></label>
 <label><input id="useGrok" type="checkbox" checked> Grok Bot<input aria-label="Grok 昵称" id="grokName" value="Grok" maxlength="16"></label>
 </div>
-<p>昵称可用汉字、字母、数字、下划线或短横线，最长 16 字，两个昵称不能互为前缀。取消勾选会解除该助手连接。</p>
+<p>昵称可用汉字、字母、数字、下划线或短横线，最长 16 字，不可设为“两位”且两个昵称不能互为前缀。取消勾选会解除该助手连接。</p>
 <button class="primary" id="save">保存并继续</button>
 </section>
 <section hidden id="dot">
@@ -57,7 +57,7 @@
 <section hidden id="manage">
 <h2>连接状态</h2><div id="summary"></div>
 <p>支持在微信直接用自然语言创建定时任务（如“每天早上 8 点给我发今日简报”），也支持在 ChatGPT Your dot 或 Grok Bot 中创建原生定时任务，启用同名连接主动向微信推送消息、图片和文件。</p>
-<p>暂停会清空待处理任务与追问上下文，保留已设定的定时计划；已在发送的消息可能仍会送达。解除微信会清除本服务保存的会话。</p>
+<p>暂停会清空待处理任务、当前专属会话与追问上下文，保留已设定的定时计划；已在发送的消息可能仍会送达。解除微信会清除本服务保存的会话。</p>
 <div class="buttons"><button id="toggle" class="primary"></button><button id="rescan" class="primary" hidden>重新扫码</button><button id="edit">修改连接</button><button id="logout">解除微信</button></div>
 </section>
 <footer>仅供本人使用　·　不需要模型 API Key</footer>
