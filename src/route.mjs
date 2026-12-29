@@ -65,6 +65,17 @@ export function route(db,t,names){
   if(file)db.put('asset',focus,until)
 }
 export function remember(db,j,reply,stage='confirmed'){
+  if(j.proactive){
+    const cur=db.get('focus'),now=Date.now()
+    if(stage==='rejected'){
+      if(cur?.turns?.[j.side]?.id===j.id)db.del('focus')
+      return
+    }
+    if(cur&&cur.at>now)return
+    const turn={id:j.id,question:'定时推送',...(stage==='generated'?{generated:excerpt(reply)}:{answer:excerpt(reply)})}
+    db.put('focus',{at:now,targets:[j.side],turns:{[j.side]:turn}},now+windowMs)
+    return
+  }
   for(const slot of ['focus','asset']){
     const f=db.get(slot)
     const turn=f?.turns[j.side]
@@ -87,6 +98,7 @@ export function receive(db,m,s,names,now=Date.now()){
   const tag='seen:'+digest(s.ilink_bot_id+'/'+m.message_id)
   if(db.get(tag))return
   db.put(tag,true,now+86400000)
+  db.put('context',{token:m.context_token,at:now})
   let t
   try{t=parse(m,names)}catch{
     db.del('arm')

@@ -4,8 +4,9 @@ import {LoginApi} from './wx-core/login.ts'
 import {IlinkClient} from './wx-core/client.ts'
 import {wxHost,sendItem,parts,upload} from './wechat.mjs'
 import {dispatch,hookAddress} from './events.mjs'
-import {sameText,readSmallBody} from './webhook.mjs'
+import {sameText} from './webhook.mjs'
 import {rpc} from './mcp.mjs'
+import {nextCron,advanceSchedules,clearSideSchedules} from './schedule.mjs'
 import QR from 'qrcode/lib/core/qrcode.js'
 
 const safeNet=(url,opts)=>fetch(url,{...opts,redirect:'manual'})
@@ -29,12 +30,19 @@ export class Engine {
   report(j,state,fields={}){
     const startedAt=j.until-windowMs
     if(this.db.get('health')?.[j.side]?.startedAt>startedAt)return
-    this.health({[j.side]:{state,at:Date.now(),startedAt,input:j.file?.kind,...fields}})
+    this.health({[j.side]:{state,at:Date.now(),startedAt,input:j.file?.kind,proactive:j.proactive||j.scheduled||undefined,...fields}})
   }
   finish(j,state,reason,receipt){
     if(!this.db.get(j.id))return
     this.db.del(j.id)
+    if(j.scheduledId)this.db.del('schedwake:'+j.side)
     this.report(j,state,{hasPriorAnswer:j.hasPriorAnswer,reason,receipt,output:j.output})
+  }
+  fulfillScheduled(side){
+    const id=this.db.get('schedwake:'+side)
+    if(!id)return
+    this.db.del('schedwake:'+side)
+    if(this.db.get(id))this.db.del(id)
   }
   verifyProbe(j,reply){return j.text===reply}
   live(j){
@@ -42,8 +50,9 @@ export class Engine {
     if(!c||(!j.probe&&!c.running))return false
     if(j.side==='system')return true
     const connector=this.db.get(j.side)
-    return c.names[j.side]&&connector&&(j.probe||connector.verified)&&
-      (j.side==='dot'?!!j.pin&&this.db.get('sub')?.id===j.pin&&connector.pin===j.pin:connector.version===j.pin)
+    if(!c.names[j.side]||!connector||!(j.probe||connector.verified))return false
+    if(j.proactive)return j.side==='dot'?connector.grant===j.pin:!!connector.token&&digest(connector.token)===j.pin
+    return j.side==='dot'?!!j.pin&&this.db.get('sub')?.id===j.pin&&connector.pin===j.pin:connector.version===j.pin
   }
   async fetch(req){
     try{
@@ -51,9 +60,25 @@ export class Engine {
       check(!c||c.origin===origin)
       if(path==='/admin')return await this.admin(await req.json(),origin)
       if(path==='/enroll'){
-        const proof=await req.text()
+        const raw=await req.text()
         check(c?.names.dot&&!c.running&&!db.get('dot')?.grant)
-        db.put('dot',{proof})
+        if(raw.startsWith('{')){
+          const msg=JSON.parse(raw),t=db.get('oauth_ticket')
+          if(msg.op==='ticket'){
+            check(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(msg.code)&&/^[a-f0-9]{64}$/.test(msg.hash))
+            db.put('oauth_ticket',{code:msg.code,hash:msg.hash,approved:false},Date.now()+120000)
+            return json({ok:true})
+          }
+          if(msg.op==='check'){
+            check(t&&sameText(t.hash,msg.hash))
+            return json({approved:!!t.approved})
+          }
+          check(msg.op==='consume'&&t?.approved&&sameText(t.hash,msg.hash))
+          db.del('oauth_ticket')
+          return json({ok:true})
+        }
+        db.del('oauth_ticket')
+        db.put('dot',{proof:raw})
         return json({ok:true})
       }
       if(path==='/mcp'){
@@ -77,6 +102,10 @@ export class Engine {
         }
         this.health({upload:{at:Date.now(),state:'authorized'}})
         const status=await this.deliver(j,null,()=>new Response(req.body,{headers:req.headers}),j.filename)
+        if(j.pushTag){
+          db.put(j.pushTag,{status,at:Date.now()},Date.now()+86400000)
+          this.fulfillScheduled('grok')
+        }
         return json({status})
       }
       return json({},404)
@@ -85,7 +114,9 @@ export class Engine {
   status(){
     const db=this.db,c=db.get('config'),dot=db.get('dot'),g=db.get('grok'),sub=db.get('sub')
     const missing=[!this.env.OAUTH_KV&&'OAUTH_KV（ChatGPT 授权）',!this.env.AI&&'AI（文档转换）'].filter(Boolean)
-    return {missing,names:c?.names,running:!!c?.running,wechat:!!db.get('session'),health:db.get('health')||{},
+    return {missing,names:c?.names,running:!!c?.running,wechat:!!db.get('session'),
+      pushReady:!!(db.get('session')&&db.get('context')?.token),schedules:db.list('sched:').length,
+      health:db.get('health')||{},
       dot:{linked:!!dot?.grant,configured:!!sub,verified:!!(sub&&dot?.verified&&sub.id===dot.pin),until:sub?.until,
         canRebind:!!(dot?.grant&&dot.pin&&!sub&&!c?.running)},
       grok:{linked:!!g?.token,configured:!!g?.url,verified:!!g?.verified}}
@@ -99,7 +130,7 @@ export class Engine {
       db.put('config',{...c,running:false})
       db.clearChat()
       this.controller?.abort()
-      if(action==='logout'){db.del('session');db.del('cursor');db.del('health')}
+      if(action==='logout'){db.del('session');db.del('context');db.del('cursor');db.del('health')}
       await this.ctx.storage.deleteAlarm()
       return json(this.status())
     }
@@ -108,11 +139,18 @@ export class Engine {
       check(validNames(names)&&Object.keys(names).every(k=>sides.includes(k)))
       for(const key of sides)if(!names[key]){
         db.del(key)
+        clearSideSchedules(db,key)
         if(key==='dot')db.del('sub')
       }
       db.clearChat()
       db.put('config',{origin,names,running:false})
       if(names.grok&&!db.get('grok'))db.put('grok',{token:random(32),version:random()})
+    }else if(action==='approve_oauth'){
+      check(c?.names.dot&&!db.get('dot')?.grant&&typeof input.code==='string')
+      const code=input.code.trim().toUpperCase(),t=db.get('oauth_ticket')
+      check(t&&!t.approved&&sameText(t.code,code))
+      db.put('oauth_ticket',{...t,approved:true},Date.now()+60000)
+      return json({approved:true})
     }else if(action==='rebind'){
       // After pausing a platform task its callback can change. Keep OAuth pinned.
       check(c?.names.dot&&this.status().dot.canRebind)
@@ -122,6 +160,7 @@ export class Engine {
     }else if(action==='unlink'){
       check(c?.names[side]&&sides.includes(side))
       db.clearChat()
+      clearSideSchedules(db,side)
       if(side==='dot'){db.del('dot');db.del('sub')}
       else db.put('grok',{token:random(32),version:random()})
     }else if(action==='token'){
@@ -146,6 +185,7 @@ export class Engine {
       check(enabled(c).length&&enabled(c).every(k=>this.status()[k].verified))
       if(action==='start'){
         check(db.get('session'))
+        advanceSchedules(db)
         db.put('config',{...c,running:true})
         await this.ctx.storage.setAlarm(Date.now()+10)
       }else if(action==='qr'){
@@ -163,7 +203,9 @@ export class Engine {
           const s=r.session
           check(s.ilink_user_id&&s.ilink_bot_id&&s.bot_token&&wxHost(s.base_url))
           db.clearChat()
+          db.del('context')
           db.del('cursor')
+          advanceSchedules(db)
           db.put('session',{...s,since:Date.now()})
           // A new binding has not yet polled. Do not inherit a stale login error or timestamp.
           this.health({poll:null,last:null,failures:0})
@@ -178,6 +220,7 @@ export class Engine {
   }
   expire(){
     this.db.del('session')
+    this.db.del('context')
     this.db.del('cursor')
     this.db.put('config',{...this.db.get('config'),running:false})
     this.db.clearChat()
@@ -234,10 +277,10 @@ export class Engine {
       this.finish(j,state)
       return state
     }catch(e){
-      const state=sent?'partial':started&&!['expired','rejected'].includes(e.message)?'unknown':'failed'
-      if(!source&&state==='failed'&&valid()&&j.side!=='system')remember(db,j,null,'rejected')
+      const state=sent?'partial':e.message==='refused'?'refused':started&&!['expired','rejected'].includes(e.message)?'unknown':'failed'
+      if(!source&&(state==='failed'||state==='refused')&&valid()&&j.side!=='system')remember(db,j,null,'rejected')
       if(e.message==='expired'&&valid())this.expire()
-      else if(valid()&&source&&state==='failed')this.failure(j)
+      else if(valid()&&source&&state==='failed'&&!j.proactive)this.failure(j)
       else this.finish(j,state,state==='unknown'?(e.ackReason||'transport'):undefined,e.receipt)
       return state
     }
@@ -246,16 +289,31 @@ export class Engine {
     if(!this.db.get(j.id))return
     const expired=j.until<=Date.now()
     this.finish(j,expired?'timed_out':'failed')
-    if(!j.probe&&j.side!=='system'&&this.db.get('config').running){
+    if(!j.probe&&!j.proactive&&!j.scheduled&&j.side!=='system'&&this.db.get('config').running){
       const name=this.db.get('config').names[j.side]
       const time=new Date(j.until-windowMs+8*3600000).toISOString().slice(11,16)
       const text=expired?name+' 对北京时间 '+time+' 的请求未在 15 分钟内回传，请先核对微信和任务记录。':name+' 未能完成这次回复，请检查连接。'
       enqueue(this.db,'system',{context:j.context,text})
     }
   }
+  triggerSchedule(k){
+    const db=this.db,s=db.get(k),now=Date.now()
+    if(!s)return
+    if(s.kind==='once')db.del(k)
+    else{
+      const due=nextCron(s.cron,Math.max(now,s.due),s.tz)
+      db.put(k,{...s,lastRun:now,due},null,due)
+    }
+    const c=db.get('config'),ctx=db.get('context')
+    if(!c?.running||!c.names?.[s.side]||!db.get('session')||!ctx?.token)return
+    const id=enqueue(db,s.side,{context:ctx.token,scheduled:true,scheduledId:s.id,
+      text:'【本人预设的定时任务已到点，请立即执行并推送到本人微信】\n任务标题：'+s.title+'\n任务要求：'+s.prompt})
+    db.put('schedwake:'+s.side,id,now+windowMs)
+  }
   async run(k){
     const db=this.db
     if(k==='held')return flush(db,db.get('config').names)
+    if(k.startsWith('sched:'))return this.triggerSchedule(k)
     let j=db.get(k)
     if(!j)return
     if(j.phase==='sending'||j.phase==='dispatch')return this.finish(j,'unknown')
@@ -297,8 +355,7 @@ export class Engine {
       if(ms>50)await this.poll(ms)
     }
     const running=db.get('config')?.running,deadline=db.deadline()
-    const backoff=Math.min(60000,1000*2**Math.min(6,db.get('health')?.failures||0))
-    const next=Math.min(deadline??Infinity,running?Date.now()+(keys.length?50:backoff):Infinity)
+    const next=running?Math.min(deadline??Infinity,Date.now()+(keys.length?50:Math.min(60000,1000*2**Math.min(6,db.get('health')?.failures||0)))):Infinity
     if(Number.isFinite(next))await storage.setAlarm(Math.max(Date.now()+30,next))
     else await storage.deleteAlarm()
   }

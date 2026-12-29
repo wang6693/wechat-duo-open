@@ -6,7 +6,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 export function select(args){
   const names={dot:'ChatGPT',grok:'Grok'}
   if(args.length){
-    for(const arg of args)check(/^(dot|grok)(=[^=]+)?$/.test(arg),'用法 install [dot[=昵称]] [grok[=昵称]]')
+    for(const arg of args)check(/^(dot|grok)(=[^=]+)?$/.test(arg),'用法 install [dot[=昵称]] [grok[=昵称]] [--isolated-auth] [--account=ID]')
     for(const side of sides){
       const chosen=args.filter(v=>v.split('=')[0]===side)
       check(chosen.length<2,'请勿重复选择助手。')
@@ -67,17 +67,35 @@ export function summary(s,record){
   const label='Duo'+record.name.slice(-7)
   const enabled=sides.filter(k=>s.names?.[k])
   return {origin:record.origin,label,next:next(s),wechat:s.wechat,running:s.running,
-    assistants:enabled.map(k=>({side:k,nickname:s.names[k],configured:s[k].configured,verified:s[k].verified,
-      state:s.health?.[k]?.state}))}
+    pushReady:!!s.pushReady,schedules:s.schedules||0,
+    assistants:enabled.map(k=>({side:k,nickname:s.names[k],linked:!!s[k].linked,configured:s[k].configured,verified:s[k].verified,
+      state:s.health?.[k]?.state,output:s.health?.[k]?.output,proactive:s.health?.[k]?.proactive}))}
 }
 export function task(s,record,side){
   check(sides.includes(side)&&s.names?.[side]&&!s.wechat&&!s.running,'助手未选择或已连接微信。')
   const {label}=summary(s,record)
+  const nativeSchedule=side==='dot'
+    ?'原生定时任务可直接启用 '+label+' 连接，到点调用 bridge_owner_push（文字）和 bridge_owner_push_file（图片/文件，file 传绝对路径）主动推送到本人微信。'
+    :'原生定时例行任务可直接启用 '+label+' 连接器，到点调用 bridge_owner_push（文字）和 bridge_owner_push_upload（/workspace/wx-edits/ 下新建图片或文件，获取一次性 PUT 上传地址）主动推送到本人微信。'
   return {label,address:record.origin+(side==='dot'?'/mcp':'/grok'),
-    instructions:'仅使用名为 '+label+' 的专用连接和全新任务 '+label+'，不要修改已有任务。'+instructions(side,s.names)}
+    instructions:'仅使用名为 '+label+' 的专用连接和全新任务 '+label+'，不要修改已有任务。'+instructions(side,s.names,record.origin),
+    nativeSchedule}
 }
 export function canRepairGrok(s){
   return next(s)==='check_grok'&&s.health.grok.state==='failed'&&!s.wechat&&!s.running
+}
+export async function approveDot(api,rawCode){
+  const clean=typeof rawCode==='string'?rawCode.trim().toUpperCase().replace(/^([A-Z2-9]{4})([A-Z2-9]{4})$/,'$1-$2'):''
+  check(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(clean),'配对码格式应为 XXXX-XXXX（来自 /authorize 授权页）。')
+  let s=await api('status')
+  check(s.names?.dot&&!s.dot?.linked&&!s.wechat&&!s.running,'当前不处于 ChatGPT OAuth 待授权状态。')
+  await api('approve_oauth',{code:clean})
+  for(let n=0;n<8;n++){
+    await wait(1200)
+    s=await api('status')
+    if(s.dot?.linked)break
+  }
+  return s
 }
 export async function probe(api,side,retry=false){
   let s=await api('status')

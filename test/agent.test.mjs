@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {select,configure,summary,next,task,probe,client} from '../agent/flow.mjs'
+import {select,configure,summary,next,task,probe,client,approveDot} from '../agent/flow.mjs'
 import {handoff} from '../agent/handoff.mjs'
 import {simulate} from './local.mjs'
 import {randomBytes} from 'node:crypto'
@@ -208,4 +208,18 @@ test('local repair blocks URL or connector secret in hook password and checks fr
     assert.equal((await request('hook',undefined,undefined,{url,key:'sample-token'})).status,200)
   })
   assert.equal(saved.length,1)
+})
+
+test('approveDot validates and normalizes 8-character pairing code without exposing key',async()=>{
+  const s=start()
+  const codes=[]
+  const api=async(op,data)=>{
+    if(op==='approve_oauth'){codes.push(data.code);s.dot.linked=true;return {approved:true}}
+    return s
+  }
+  await assert.rejects(approveDot(api,'bad'),/配对码/)
+  const out=await approveDot(api,'ab23cd45')
+  assert.equal(out.dot.linked,true)
+  assert.deepEqual(codes,['AB23-CD45'])
+  await assert.rejects(approveDot(api,'AB23-CD45'),/待授权/)
 })

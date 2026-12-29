@@ -8,7 +8,7 @@
 <body>
 <header><div class="brand"><b>微</b> 微信双助手</div><button id="exit" hidden>退出管理</button></header>
 <main>
-<div class="top"><small>个人工作区　/　V1.0</small><div id="badge">尚未登录</div></div>
+<div class="top"><small>个人工作区　/　V1.1</small><div id="badge">尚未登录</div></div>
 <h1 id="title">连接我的助手</h1>
 <p id="intro">在自己的 Cloudflare 空间管理微信私聊。</p>
 <nav hidden id="steps"></nav>
@@ -56,7 +56,8 @@
 </section>
 <section hidden id="manage">
 <h2>连接状态</h2><div id="summary"></div>
-<p>暂停会清空待处理任务与追问上下文，已在发送的消息可能仍会送达。解除微信会清除本服务保存的会话。</p>
+<p>支持在微信直接用自然语言创建定时任务（如“每天早上 8 点给我发今日简报”），也支持在 ChatGPT Your dot 或 Grok Bot 中创建原生定时任务，启用同名连接主动向微信推送消息、图片和文件。</p>
+<p>暂停会清空待处理任务与追问上下文，保留已设定的定时计划；已在发送的消息可能仍会送达。解除微信会清除本服务保存的会话。</p>
 <div class="buttons"><button id="toggle" class="primary"></button><button id="rescan" class="primary" hidden>重新扫码</button><button id="edit">修改连接</button><button id="logout">解除微信</button></div>
 </section>
 <footer>仅供本人使用　·　不需要模型 API Key</footer>

@@ -1,7 +1,7 @@
 import {instructions} from './instructions.js'
 const $=id=>document.getElementById(id)
 const labels={choose:'选择助手',dot:'ChatGPT',grok:'Grok',wechat:'微信扫码',manage:'管理'}
-const states={queued:'等待触发',claimed:'Grok 已取件',read:'已读取附件',read_failed:'附件读取失败',upload_ticket:'等待 Grok 上传成品',waiting:'已触发，等待回传',verified:'回传验证成功',sent:'微信接口已确认',numbered:'微信已返回消息编号',accepted:'微信返回空回执，请以手机实收为准，勿重发',failed:'失败',timed_out:'15 分钟未回传',unknown:'结果未知，请勿重投',partial:'部分发送，勿重投'}
+const states={queued:'等待触发',claimed:'Grok 已取件',read:'已读取附件',read_failed:'附件读取失败',upload_ticket:'等待 Grok 上传成品',waiting:'已触发，等待回传',verified:'回传验证成功',sent:'微信接口已确认',numbered:'微信已返回消息编号',accepted:'微信返回空回执，请以手机实收为准，勿重发',refused:'微信会话窗口未激活，请在微信发一条消息后再试',failed:'失败',timed_out:'15 分钟未回传',unknown:'结果未知，请勿重投',partial:'部分发送，勿重投'}
 let key='',status={},page='login',steps=[],scanning=false
 async function api(action,fields={}){
   const r=await fetch('/admin',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
@@ -44,7 +44,7 @@ function show(next){
   if(page==='dot'||page==='grok'){
     $(page+'Copy').replaceChildren()
     copyBox(page,'服务地址',location.origin+(page==='dot'?'/mcp':'/grok'),1)
-    copyBox(page,'任务说明',instructions(page,status.names),5)
+    copyBox(page,'任务说明',instructions(page,status.names,location.origin),5)
   }
   if(page==='choose'&&status.names){
     $('useDot').checked=!!status.names.dot;$('useGrok').checked=!!status.names.grok
@@ -66,6 +66,7 @@ function paint(){
   function row(k,v){const r=el('div',k);r.className='row';r.append(el('strong',v));$('summary').append(r)}
   const h=status.health
   row('微信',h.poll==='expired'?'登录过期':!status.wechat?'尚未连接':!status.running?'已暂停':h.poll==='error'?'轮询异常，自动重试中':!h.last?'等待首次轮询':Date.now()-h.last>120000?'轮询长时间未更新':'接收中')
+  if(status.wechat)row('定时主动推送',status.pushReady?'已就绪'+(status.schedules?'（含 '+status.schedules+' 项内置定时唤醒）':''):'待激活（在微信发任意一条消息即可启用）')
   if(h.last)row('最近成功轮询',new Date(h.last).toLocaleString())
   for(const side of ['dot','grok']){
     const info=status[side]

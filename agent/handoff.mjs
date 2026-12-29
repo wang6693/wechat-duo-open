@@ -1,8 +1,6 @@
 import {createServer} from 'node:http'
 import {randomBytes} from 'node:crypto'
-import {spawn} from 'node:child_process'
-import {join} from 'node:path'
-import {check,SetupError} from './deploy.mjs'
+import {check,SetupError,openURL} from './deploy.mjs'
 import {next,task,canRepairGrok} from './flow.mjs'
 
 // A short-lived browser handoff. Never put an administrator key or QR in model output.
@@ -12,12 +10,12 @@ function page(mode,label,origin){
 <style>body{max-width:590px;margin:6vh auto;background:#f2f7f5;color:#124036;font:17px/1.7 system-ui;padding:20px}article{border-radius:20px;background:white;padding:26px}button,input{font:inherit;border-radius:10px;padding:10px;margin:5px 0}button{background:#156848;color:white;border:none;cursor:pointer}input{box-sizing:border-box;width:100%;border:1px solid #adcbc1}small{overflow-wrap:anywhere}canvas{display:block;margin:auto;max-width:100%}[hidden]{display:none}</style>
 <article><small>仅在本机使用 · ${label}<br>${origin}</small>
 <h2>${scan?'用独立微信扫码':backup?'保存管理密钥':grok?'连接 Grok Bot':'连接 ChatGPT'}</h2>
-${scan?'<p>请勿使用已接入其他服务的微信。在手机上确认后会开始接收消息。</p><canvas hidden></canvas>':
-`<p>${grok?'添加 Remote HTTPS 连接器，名称用上方 Duo 编号。请求头名为 Authorization。':backup?'仅复制到自己的密码管理器。丢失后无法恢复。':'创建同名 OAuth 应用。只在上方域名的授权页粘贴管理密钥。'}</p>
+${scan?'<p>请勿使用已接入其他服务的微信。在手机上确认后会立即开始接收消息。</p><canvas hidden></canvas>':
+`<p>${grok?'添加 Remote HTTPS 连接器，名称用上方 Duo 编号。请求头名为 Authorization。':backup?'仅复制到自己的密码管理器。丢失后无法恢复。':'创建同名 OAuth 应用。可在授权页使用配对码自动批准，或粘贴管理密钥。'}</p>
 ${backup?'':'<button data-copy="address">复制服务地址</button> '}
 <button data-copy="secret">复制${grok?'Authorization 的值':'管理密钥'}</button>
 ${backup?'':'<p>启用同名连接，仅将任务说明交给助手。'+(grok?'':'请使用侧栏中你命名的原生助手。')+'</p><button data-copy="instructions">复制任务说明</button>'}
-${grok?'<form autocomplete="off"><p>在 Grok Bot 桌面端打开同名任务，分别复制 Webhook URL 和 Webhook 密钥（也可用完整 Authorization 标头）。不要使用连接器的请求头。</p><label>Webhook 网址<input type="password" required id="url"></label><label>Webhook 密钥<input type="password" required id="key"></label><button>保存 Webhook</button></form>':''}
+${grok?'<form autocomplete="off"><p>在 Grok Bot 打开同名任务的 Webhook 设置，分别复制 Webhook URL 和 Webhook 密钥（也可用完整 Authorization 标头）。不要使用连接器的请求头。</p><label>Webhook 网址<input type="password" required id="url"></label><label>Webhook 密钥<input type="password" required id="key"></label><button>保存 Webhook</button></form>':''}
 <p>用完请清理剪贴板和历史记录。不要把密钥贴到聊天中。</p><button id="done">结束本页</button>`}
 <p id="msg" role="status"></p></article>
 <script>
@@ -60,7 +58,7 @@ async function show(){
   for(;;){
     await new Promise(r=>setTimeout(r,1500))
     const {scan}=await call('scan')
-    if(scan==='confirmed')return end('微信已连接，请发一条消息确认收到回复。')
+    if(scan==='confirmed')return end('微信已连接，请在微信发一条消息确认收到回复并激活定时推送。')
     if(scan==='expired')return end('二维码已过期，请重新申请。')
   }
 }
@@ -68,23 +66,18 @@ if(canvas)show().catch(failed)
 setTimeout(()=>end('本页已过期。'),canvas?125000:600000)
 </script>`
 }
-function open(url){
-  const win=process.platform==='win32'
-  const exe=win?join(process.env.SystemRoot,'System32/rundll32.exe'):process.platform==='darwin'?'open':'xdg-open'
-  return spawn(exe,win?['url.dll,FileProtocolHandler',url]:[url],{stdio:'ignore',windowsHide:true})
-}
-export async function handoff(mode,api,record,key,launch=open){
+export async function handoff(mode,api,record,key,launch=openURL){
   const s=mode==='backup'?null:await api('status')
   const repair=mode==='grok'&&canRepairGrok(s)
   check(repair||mode==='backup'||mode==='scan'&&next(s)==='scan'||['dot','grok'].includes(mode)&&next(s)==='pair_'+mode,'此步骤未就绪或已完成。请先检查 status。')
   const cap=randomBytes(32).toString('hex')
   const info=['dot','grok'].includes(mode)?task(s,record,mode):{}
   const html=page(mode,'Duo'+record.name.slice(-7),record.origin)
-  let host,busy=false,closed=false,issued=false,timer
+  let host,busy=false,closed=false,issued=false,timer,watcher
   await new Promise((resolve,reject)=>{
     function finish(error){
       if(closed)return
-      closed=true;clearTimeout(timer);server.close()
+      closed=true;clearTimeout(timer);clearInterval(watcher);server.close()
       if(error)reject(new SetupError('本机交接未确认。请先核对 status。'))
       else resolve()
     }
@@ -130,6 +123,16 @@ export async function handoff(mode,api,record,key,launch=open){
     server.listen(0,'127.0.0.1',()=>{
       host='127.0.0.1:'+server.address().port
       timer=setTimeout(()=>finish(true),mode==='scan'?150000:600000)
+      if((mode==='dot'||(mode==='grok'&&!repair))&&launch===openURL){
+        watcher=setInterval(async()=>{
+          if(busy||closed)return
+          try{
+            const latest=await api('status')
+            if(latest?.[mode]?.configured)finish()
+          }catch{}
+        },4000)
+        watcher.unref?.()
+      }
       try{
         const child=launch('http://'+host+'/#'+cap)
         child?.on('error',finish).on('exit',code=>{if(code)finish(true)})

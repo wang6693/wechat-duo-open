@@ -18,7 +18,7 @@
 <h1>在微信里使用<br><span>ChatGPT 和 Grok</span></h1>
 <p>把服务部署到自己的 Cloudflare 账户。可以只连接一位助手，也可以让两位一起回答。</p>
 <ul class="list"><li>准备 GitHub 和 Cloudflare 账户</li><li>ChatGPT 需支持 Your dot 和 MCP Events</li><li>Grok 需支持 Webhook 和远程 MCP</li></ul>
-<details><summary>让 AI 帮我安装</summary><p>复制给可操作本机终端和浏览器的 AI 助手。授权和扫码可能需要本人操作。</p><p id="prompt">请按 https://github.com/wang6693/wechat-duo-open 的 AI-INSTALL.md 在我的电脑上安装或继续配置微信双助手，使用我自己的免费 Cloudflare 和独立的 ChatGPT、Grok 任务，验证回传后在本机显示微信二维码。不要覆盖已有服务、泄露密钥或新增费用，只在需本人操作时通知我。</p><button id="copyPrompt">复制 AI 安装指令</button></details>
+<details><summary>让 AI 帮我安装</summary><p>复制给可操作本机终端和浏览器的 AI 助手。授权和扫码可能需要本人操作。</p><p id="prompt">帮我安装微信双助手：请按 https://github.com/wang6693/wechat-duo-open 的 AI-INSTALL.md 全自动完成环境准备、免费 Cloudflare 部署、双助手连接与回传验证，最后在本机显示微信二维码，不要覆盖已有服务、泄露密钥或新增费用，仅在需本人验证或扫码时通知我。</p><button id="copyPrompt">复制 AI 安装指令</button></details>
 <details><summary>已有部署，需要重新安装吗？</summary><p>不用。请打开已有的管理网址。不要让两个服务同时连接同一个微信，也不要直接更换管理密钥。</p></details>
 <details><summary>部署后怎样连接微信？</summary><p>打开 Cloudflare 部署结果里的 workers.dev 网址，核对项目名并收藏。用管理密钥登录，选择助手，按提示验证回传，最后用微信扫码。</p></details>
 <details><summary>没有看到密钥输入框怎么办？</summary><p>在自己的 Worker「设置 → 变量和机密」中添加 Secret，名称为 ADMIN_KEY。仅首次配置时填入新密钥。不要填到构建变量或代码里。</p></details>

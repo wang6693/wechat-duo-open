@@ -30,8 +30,13 @@ export class Store {
     return JSON.parse(Buffer.concat([d.update(b.subarray(12,-16)),d.final()]).toString())
   }
   del(k){this.sql.exec('DELETE FROM vault WHERE k=?',k)}
+  list(prefix){
+    const end=prefix.slice(0,-1)+String.fromCharCode(prefix.charCodeAt(prefix.length-1)+1)
+    return [...this.sql.exec('SELECT k FROM vault WHERE k>=? AND k<? AND (expiry IS NULL OR expiry>?) ORDER BY due,k',prefix,end,Date.now())]
+      .map(r=>this.get(r.k)).filter(Boolean)
+  }
   clean(){this.sql.exec('DELETE FROM vault WHERE expiry<=?',Date.now())}
-  clearChat(){this.sql.exec("DELETE FROM vault WHERE k NOT LIKE 'seen:%' AND k NOT IN ('config','sub','grok','dot','session','cursor','health')")}
+  clearChat(){this.sql.exec("DELETE FROM vault WHERE k NOT LIKE 'seen:%' AND k NOT LIKE 'sched:%' AND k NOT LIKE 'push:%' AND k NOT IN ('config','sub','grok','dot','session','context','cursor','health')")}
   ready(){return [...this.sql.exec('SELECT k FROM vault WHERE due<=? ORDER BY due LIMIT 8',Date.now())].map(r=>r.k)}
   deadline(){return [...this.sql.exec('SELECT MIN(due) AS at FROM vault WHERE due IS NOT NULL')][0].at}
 }

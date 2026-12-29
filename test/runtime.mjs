@@ -52,11 +52,21 @@ async function connect(){
   const consent=await request('/authorize?'+new URLSearchParams({client_id,redirect_uri,response_type:'code',
     scope:'bridge:wechat-owner',code_challenge_method:'S256',code_challenge,state:'test',resource:origin+'/mcp'}))
   assert.equal(consent.status,200)
-  const handle=(await consent.text()).match(/name="handle" value="([^"]+)"/)?.[1]
-  assert.ok(handle)
+  const html=await consent.text()
+  const handle=html.match(/name="handle" value="([^"]+)"/)?.[1]
+  const pairCode=html.match(/id="pairCode">([A-Z2-9]{4}-[A-Z2-9]{4})</)?.[1]
+  const ticket=html.match(/name="ticket" value="([a-f0-9]{48})"/)?.[1]
+  assert.ok(handle&&pairCode&&ticket)
   const cookie=consent.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  const beforePoll=await (await request('/authorize',{method:'POST',headers:{cookie,origin,'content-type':'application/json'},
+    body:JSON.stringify({poll:ticket})})).json()
+  assert.equal(beforePoll.approved,false)
+  await admin('approve_oauth',{code:pairCode})
+  const afterPoll=await (await request('/authorize',{method:'POST',headers:{cookie,origin,'content-type':'application/json'},
+    body:JSON.stringify({poll:ticket})})).json()
+  assert.equal(afterPoll.approved,true)
   const accepted=await request('/authorize',{method:'POST',headers:{cookie,origin,'content-type':'application/x-www-form-urlencoded'},
-    body:new URLSearchParams({handle,key}).toString()})
+    body:new URLSearchParams({handle,ticket}).toString()})
   assert.equal(accepted.status,303)
   const code=new URL(accepted.headers.get('location')).searchParams.get('code')
   const token=await request('/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},

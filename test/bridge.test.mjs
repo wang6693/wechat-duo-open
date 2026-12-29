@@ -8,6 +8,7 @@ import {rpc} from '../src/mcp.mjs'
 import {readBlock,fileResponse} from '../src/media/read.mjs'
 import {parts,openaiFile} from '../src/wechat.mjs'
 import {hookAddress} from '../src/events.mjs'
+import {nextCron,validRecurringCron,manageSchedule} from '../src/schedule.mjs'
 import {zipSync,strToU8} from 'fflate'
 import {cellText} from '../src/media/workbook.mjs'
 
@@ -431,4 +432,128 @@ test('media accepts exactly 100 MiB in Node and rejects one byte over before rea
   const trace={}
   await assert.rejects(collect(new Response('x',{headers:{'content-length':String(limit+1)}}),trace))
   assert.equal(trace.stage,'size')
+})
+
+test('native scheduled proactive push delivers text, PNG image and file on both ChatGPT and Grok with push_key dedup and follow-up',async()=>{
+  globalThis.FixedLengthStream??=class extends TransformStream {
+    constructor(size){
+      let length=0
+      super({transform(piece,controller){length+=piece.length;controller.enqueue(piece)},flush(){assert.equal(length,size)}})
+    }
+  }
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+  const sent=[]
+  const {b,db,push,latest}=fixture(async(url,init)=>{
+    if(url.startsWith('https://files.openai.com/img'))return new Response(png)
+    if(url.startsWith('https://files.openai.com/doc'))return new Response('日报正文')
+    if(url.endsWith('getuploadurl'))return Response.json({upload_param:'token'})
+    if(url.includes('/c2c/upload')){await new Response(init.body).arrayBuffer();return new Response(null,{headers:{'x-encrypted-param':'cdn'}})}
+    if(url.endsWith('/mock')||url.endsWith('/hook'))return Response.json({})
+    if(url.endsWith('sendmessage'))sent.push(JSON.parse(init.body).msg)
+    return Response.json({ret:0})
+  })
+  const callDot=(name,a)=>rpc(b,new Request(origin,{method:'POST',headers:{'x-grant':'grant','x-proof':'p'},
+    body:JSON.stringify({id:1,jsonrpc:'2.0',method:'tools/call',params:{name:'bridge_owner_'+name,arguments:a}})}),'dot','grant').then(r=>r.json())
+
+  // Before owner's first WeChat message, proactive push cleanly reports no_context.
+  const noCtx=JSON.parse((await callDot('push',{push_key:'early-1',text:'早安'})).result.content[0].text)
+  assert.equal(noCtx.status,'no_context')
+  assert.equal(sent.length,0)
+
+  // First WeChat message activates context_token.
+  push('激活推送')
+  assert.equal(b.status().pushReady,true)
+
+  // ChatGPT native scheduled task pushes text, PNG image and TXT file.
+  const dText=JSON.parse((await callDot('push',{push_key:'dot-20261229-txt',text:'今日早报：一切正常'})).result.content[0].text)
+  assert.equal(dText.status,'sent')
+  const dDup=JSON.parse((await callDot('push',{push_key:'dot-20261229-txt',text:'今日早报：重复'})).result.content[0].text)
+  assert.equal(dDup.duplicate,true)
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].item_list[0].text_item.text,'星星：今日早报：一切正常')
+
+  const dImg=JSON.parse((await callDot('push_file',{push_key:'dot-20261229-img',
+    file:{file_id:'f1',file_name:'chart.png',download_url:'https://files.openai.com/img?sig=1'}})).result.content[0].text)
+  assert.equal(dImg.status,'sent')
+  assert.equal(sent.at(-1).item_list[0].type,2)
+
+  const dFile=JSON.parse((await callDot('push_file',{push_key:'dot-20261229-doc',
+    file:{file_id:'f2',file_name:'日报.txt',download_url:'https://files.openai.com/doc?sig=1'}})).result.content[0].text)
+  assert.equal(dFile.status,'sent')
+  assert.equal(sent.at(-1).item_list[0].type,4)
+  assert.equal(sent.at(-1).item_list[0].file_item.file_name,'日报.txt')
+
+  // Grok native scheduled routine pushes text, PNG image and TXT file.
+  const gText=JSON.parse((await call(b,'grok','push',{push_key:'grok-20261229-txt',text:'科技简报第一条：新架构发布'})).result.content[0].text)
+  assert.equal(gText.status,'sent')
+  assert.equal(sent.at(-1).item_list[0].text_item.text,'月亮：科技简报第一条：新架构发布')
+
+  // Immediate WeChat follow-up naturally targets Grok with the pushed text as context.
+  push('展开讲讲')
+  assert(!latest('dot'))
+  assert.match(latest('grok').text,/科技简报第一条/)
+
+  for(const [keyName,name,bytes,expectedType] of [
+    ['grok-20261229-img','卡片.png',png,2],
+    ['grok-20261229-file','纪要.txt',Buffer.from('会议纪要内容'),4]
+  ]){
+    const ticket=JSON.parse((await call(b,'grok','push_upload',{push_key:keyName,filename:name,
+      sha256:createHash('sha256').update(bytes).digest('hex')})).result.content[0].text)
+    const put=await b.fetch(new Request(ticket.url,{method:'PUT',headers:{authorization:ticket.authorization},body:bytes}))
+    assert.equal((await put.json()).status,'sent')
+    assert.equal(sent.at(-1).item_list[0].type,expectedType)
+  }
+
+  // Revoked grant blocks ChatGPT proactive push; unlink blocks Grok proactive push.
+  b.grantOK=async()=>false
+  assert((await callDot('push',{push_key:'dot-revoked',text:'不应送达'})).error)
+  await b.admin({action:'pause'},origin)
+  const pausedOut=JSON.parse((await call(b,'grok','push',{push_key:'grok-paused',text:'暂停中'})).result.content[0].text)
+  assert.equal(pausedOut.status,'paused')
+})
+
+test('WeChat natural language schedule creation, cron validation, wakeup dispatch and cleanup',async()=>{
+  const base=Date.parse('2026-12-29T01:00:00Z') // 09:00 Beijing
+  assert.equal(nextCron('30 9 * * *',base,480),Date.parse('2026-12-29T01:30:00Z'))
+  assert.throws(()=>validRecurringCron('*/5 * * * *',base,480))
+  assert.equal(validRecurringCron('*/15 * * * *',base,480),Date.parse('2026-12-29T01:15:00Z'))
+
+  const hooks=[],sent=[]
+  const {b,db,push,latest}=fixture(async(url,init)=>{
+    if(url.endsWith('/hook')){hooks.push(JSON.parse(init.body));return Response.json({})}
+    if(url.endsWith('sendmessage'))sent.push(JSON.parse(init.body).msg)
+    return Response.json({ret:0})
+  })
+  push('@月亮 1分钟后提醒我喝水')
+  const j=latest('grok'),a=args(j)
+  await b.run(j.id)
+  await call(b,'grok','claim',a)
+  const created=JSON.parse((await call(b,'grok','schedule',{...a,action:'create',title:'喝水提醒',prompt:'提醒本人喝水',delay_minutes:0.5})).result.content[0].text)
+  assert.equal(created.status,'scheduled')
+  assert.equal(b.status().schedules,1)
+  await call(b,'grok','reply',{...a,reply:'已设置提醒'})
+  assert.equal(sent.length,1)
+
+  // Fast-forward due time and trigger alarm wakeup.
+  const entry=db.get('sched:'+created.schedule_id)
+  db.put('sched:'+created.schedule_id,{...entry,due:Date.now()-10},null,Date.now()-10)
+  await b.alarm()
+  await b.alarm()
+  assert.equal(b.status().schedules,0)
+  assert.equal(hooks.length,2)
+  const wake={event_id:hooks[1].event_id,nonce:hooks[1].nonce}
+  const claimed=JSON.parse((await call(b,'grok','claim',wake)).result.content[0].text)
+  assert.equal(claimed.scheduled,true)
+  assert.match(claimed.text,/喝水提醒/)
+  await call(b,'grok','push',{push_key:'wake-water-1',text:'该喝水啦'})
+  assert.equal(sent.length,2)
+  assert(!db.get(wake.event_id))
+
+  // Recurring schedule advances on pause/start and clears on unlink.
+  manageSchedule(db,'grok',{action:'create',title:'早报',prompt:'每日早报',cron:'0 8 * * *'})
+  assert.equal(b.status().schedules,1)
+  await b.admin({action:'pause'},origin)
+  assert.equal(b.status().schedules,1)
+  await b.admin({action:'unlink',side:'grok'},origin)
+  assert.equal(b.status().schedules,0)
 })

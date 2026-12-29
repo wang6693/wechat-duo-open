@@ -43,8 +43,10 @@ async function post(s,path,data,net){
   checkAck(result&&typeof result==='object'&&!Array.isArray(result),'shape')
   const codes=[result.ret,result.errcode].filter(v=>v!==undefined)
   checkAck(codes.every(v=>Number.isSafeInteger(v)||typeof v==='string'&&/^-?\d+$/.test(v)),'invalid_code')
-  if(codes.some(v=>Number(v)!==0))
-    throw Error(codes.map(Number).includes(-14)?'expired':'rejected')
+  if(codes.some(v=>Number(v)!==0)){
+    const nums=codes.map(Number)
+    throw Error(nums.includes(-14)?'expired':nums.includes(-2)?'refused':'rejected')
+  }
   if(path==='sendmessage'){
     // Some iLink responses omit default-valued fields. Never infer handset receipt.
     if(result.ret===0||result.ret==='0')return 'sent'
