@@ -1,10 +1,10 @@
-# 微信双助手 · V1.0 RC1
+# 微信双助手 · V1.0
 
 在微信私聊里使用自己的原生 ChatGPT 和 Grok。支持单助手、双答、点名、连续追问，以及图片和文件收发。
 
-个人自部署候选版。与微信、OpenAI、xAI 和 Cloudflare 无官方隶属关系。使用前请阅读[数据流与隐私](PRIVACY.md)和[安全说明](SECURITY.md)。
+个人自部署开源版。与微信、OpenAI、xAI 和 Cloudflare 无官方隶属关系。使用前请阅读[数据流与隐私](PRIVACY.md)和[安全说明](SECURITY.md)。
 
-本版本供个人试用。助手是否能读取记忆或处理某种附件，取决于账号权限和平台能力。公开按钮的全新用户部署尚待实测。
+已在独立免费账户实测 AI 自动安装、两位助手回传、备用微信扫码和手机双答；Windows 便携安装和官方网页部署已分别实测云端创建与管理入口。助手记忆、附件与任务额度仍取决于账号权限和平台能力。
 
 ## 让 AI 帮我安装
 
@@ -20,13 +20,15 @@
 
 无需命令行。先用密码管理器生成并保存 64 位随机字母和数字作为 `ADMIN_KEY`，再进入 Cloudflare。已有实例请直接打开原管理网址。
 
+也可[下载中文网页安装指南](https://github.com/wang6693/wechat-duo-open/releases/download/v1.0.0/WeChat-Duo-web-install.html)，在浏览器本地生成管理密钥并进入官方部署向导。
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/wang6693/wechat-duo-open)
 
 部署按钮会打开 Cloudflare 的项目创建向导。需要你本人完成账号授权、密钥填写和部署确认。请使用独立项目，核对权限和费用。不要连接已被其他服务使用的微信。
 
 ## Windows x64 便携安装
 
-在 [GitHub Releases](https://github.com/wang6693/wechat-duo-open/releases) 查看可用版本和下载文件。Windows 便携 ZIP 随正式版本提供。解压后双击 `Install.cmd`，按提示登录独立免费 Cloudflare 账户。首次安装需要联网。
+[下载 V1.0 Windows x64 便携包](https://github.com/wang6693/wechat-duo-open/releases/download/v1.0.0/WeChat-Duo-v1.0.0-win-x64.zip) · [查看发行版与 SHA-256](https://github.com/wang6693/wechat-duo-open/releases/tag/v1.0.0)。解压后双击 `Install.cmd`，按提示登录独立免费 Cloudflare 账户。首次安装需要联网。
 
 安装成功后双击 `Open.url` 打开管理页，再双击 `CopyKey.cmd` 复制管理密钥，先保存到密码管理器再粘贴。接着从下方第 2 步配置助手。保留原目录和 Windows 用户，已有实例直接打开原管理网址。
 
@@ -36,7 +38,7 @@
 
 使用公开按钮需要 Cloudflare、GitHub 和所选助手的相应权限。ChatGPT 账号需要支持自定义 MCP 应用、Your dot 和 MCP Events。Grok 需要 [Webhook 例行任务](https://docs.grok.com/grok-bot/routine-triggers)和[远程 MCP 连接器](https://docs.grok.com/grok-bot/mcp)。微信需要支持 iLink 扫码。缺少某一端的权限时可以只选另一端。
 
-1. **部署到自己的账号。** 点击上方按钮，在 Cloudflare 使用新项目名，确认自动创建的资源。用密码管理器生成并保存 32 至 128 位随机英文与数字作为 `ADMIN_KEY`，至少包含 10 种字符。不要复用密码。若部署页未提示，部署后在 Worker 的「设置 → 变量和机密」里添加同名 Secret。请先确认套餐和额度，遇到收费提示先停止。
+1. **部署到自己的账号。** 点击上方按钮，在 Cloudflare 选择独立免费账户，使用新项目名和新 KV。首次连接 GitHub 时仅授权所需仓库（应用安装返回后可再次从 README 打开部署按钮），勾选创建专用 Git 存储库，关闭预览构建，确认自动创建的资源。用密码管理器生成并保存 32 至 128 位随机英文与数字作为 `ADMIN_KEY`，至少包含 10 种字符。不要复用密码。若部署页未提示，部署后在 Worker 的「设置 → 变量和机密」里添加同名 Secret。请先确认套餐和额度，遇到收费提示先停止。
 2. **选择助手。** 打开部署好的 HTTPS 网址，输入管理密钥。勾选一位或两位，填写昵称。以后都从这个网址管理。
 3. **连接 ChatGPT。** 复制页面提供的服务地址，在 ChatGPT 的「插件 → 添加 → 添加自定义 MCP 服务器」选择 OAuth，授权时核对自己的域名。把页面生成的任务说明交给侧栏中你命名的原生 Your dot 助手，普通新聊天可能无法创建任务。等订阅就绪后点击「验证回传」。若没有订阅，请核对账号权限和应用工具，不要改成普通定时任务。
 4. **连接 Grok。** 在「设置 → Connect Apps → Add a custom connector」添加远程 HTTPS 连接器。复制请求头的值到连接器的 Authorization 栏。让 Grok Bot 创建 Webhook 例行任务，在同名任务的 Webhook 设置复制网址和密钥，填回管理页并保存后验证。若网页只显示提示，请在同一账号的 Grok Bot 桌面端打开该任务取值。连接器密钥与 Webhook 密钥各有用途，不要互换或发进聊天。
